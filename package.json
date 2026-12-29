@@ -1,0 +1,28 @@
+{
+  "name": "colibri-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/*.test.js",
+    "android:add": "npm run build && cap add android",
+    "android:sync": "npm run build && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/filesystem": "7.1.9",
+    "@capacitor/share": "7.0.4",
+    "bootstrap": "5.3.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11",
+    "vite": "6.4.6"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "appId": "mx.colibri.assistant",
+  "appName": "Colibr\u00ed Assistant",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "adjustMarginsForEdgeToEdge": "auto"
+  },
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  }
+}
