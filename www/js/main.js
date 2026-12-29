@@ -1,6 +1,6 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import '../css/app.css';
-import {Client,readSettings,saveSettings} from './api.js';
+import {Client,readSettings,saveSettings,localApi,productionApi} from './api.js';
 import {money,number,escape as e,shortDate,dateRange,csvString,normalize} from './utils.js';
 import {Capacitor} from '@capacitor/core';
 import {Filesystem,Directory,Encoding} from '@capacitor/filesystem';
@@ -46,7 +46,8 @@ function loginView(){
   app.innerHTML=`<div class="login-wrap"><div class="login-aside"><div>${brand()}<div class="hero-copy"><span class="eyebrow light">TU NEGOCIO, EN TUS MANOS</span><h1>Más claridad.<br>Mejores decisiones.</h1><p>Consulta ventas, revisa tu inventario y mantente al día con tus clientes.</p></div></div><div class="login-note">${icon('shield')} Acceso privado a tu negocio</div></div>
   <main class="login-main"><div class="login-card"><div class="mobile-brand">${brand()}</div><span class="eyebrow">BIENVENIDO</span><h1>Inicia sesión</h1><p class="muted">Administra tu joyería desde cualquier lugar.</p>
   <div class="mode-switch" role="group" aria-label="Modo de conexión"><button type="button" data-action="mode-demo" class="${settings.mode==='demo'?'active':''}">Demostración</button><button type="button" data-action="mode-api" class="${settings.mode==='api'?'active':''}">Mi servidor</button></div>
-  <form id="login-form">${settings.mode==='api'?'<label class="form-label" for="server-url">URL base de la API</label><input id="server-url" class="form-control mb-3" type="url" placeholder="https://midominio.mx/api/mobile" value="'+e(settings.baseUrl)+'" required><label class="form-label" for="email">Correo electrónico</label><input class="form-control mb-3" id="email" type="email" autocomplete="username" required><label class="form-label" for="password">Contraseña</label><input class="form-control mb-3" id="password" type="password" autocomplete="current-password" required>':'<div class="demo-info">'+icon('check',21)+'<div><strong>Explora sin conectar tu negocio</strong><p>Usa registros ficticios. No requiere cuenta, internet ni claves de IA.</p></div></div>'}
+  ${settings.mode==='api'?`<div class="d-flex gap-2 mb-3"><button type="button" class="btn btn-sm btn-outline-secondary" data-action="production">Joyería · Producción</button>${localApi?'<button type="button" class="btn btn-sm btn-outline-secondary" data-action="local">Laragon local</button>':''}</div>`:''}
+  <form id="login-form">${settings.mode==='api'?'<label class="form-label" for="server-url">URL base de la API</label><input id="server-url" class="form-control mb-3" type="url" placeholder="https://joyeria-colibri.com.mx/api/colibri" value="'+e(settings.baseUrl)+'" required><label class="form-label" for="email">Correo electrónico</label><input class="form-control mb-3" id="email" type="email" autocomplete="username" required><label class="form-label" for="password">Contraseña</label><input class="form-control mb-3" id="password" type="password" autocomplete="current-password" required>':'<div class="demo-info">'+icon('check',21)+'<div><strong>Explora sin conectar tu negocio</strong><p>Usa registros ficticios. No requiere cuenta, internet ni claves de IA.</p></div></div>'}
   ${loginError?'<div class="alert alert-danger" role="alert">'+e(loginError)+'</div>':''}
   <button class="btn btn-brand w-100 mt-3" type="submit">${settings.mode==='demo'?'Entrar a la demostración':'Iniciar sesión'} ${icon('arrow',18)}</button></form>
   <p class="small muted mt-4">Las credenciales de tu servidor se usan únicamente para iniciar sesión. El token no se guarda al cerrar la aplicación.</p></div><footer>Colibrí Assistant · v0.1.0</footer></main></div>`;
@@ -72,8 +73,12 @@ function chart(series){
 }
 function table(headers,rows){return rows.length?`<div class="table-responsive"><table class="table align-middle mb-0"><thead><tr>${headers.map(h=>'<th scope="col">'+e(h)+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`:empty('No hay registros para mostrar.');}
 function dashboardView(d){
+  const monitor=Array.isArray(d.servers)?section('Servidores',d.servers.map(s=>
+    `<div class="setting-row"><strong>${e(s.name)}</strong><span>${s.online?'Disponible':'Sin conexión'} · ${e(String(s.ms))} ms · ${e(new Date(s.at).toLocaleString('es-MX'))}</span></div>`
+  ).join('')||'Sin mediciones recientes.'):'';
+  if(d.unavailable)return head('Resumen','No se pudieron consultar los datos del negocio.')+monitor;
   const delta=d.previousWeekSales?((d.weekSales-d.previousWeekSales)/d.previousWeekSales*100).toFixed(1):null;
-  return head('Hola, '+user.name.split(' ')[0]+' 👋','Este es el resumen de tu joyería.',`<button class="btn btn-brand" data-page="agente">${icon('bot',19)} Preguntar al agente</button>`)+
+  return head('Hola, '+user.name.split(' ')[0]+' 👋',monitor?'Ventas registradas · Ganancia estimada a costo actual · Seguimiento por inactividad':'Este es el resumen de tu negocio.',`<button class="btn btn-brand" data-page="agente">${icon('bot',19)} Preguntar al agente</button>`)+monitor+
   `<div class="today-label"><span class="dot"></span> ${e(new Date().toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'}))}</div><div class="metrics-grid">${metric('Ventas de hoy',money(d.todaySales),'sales',number(d.todayCount)+' partidas de venta','primary')}${metric('Ganancia bruta',money(d.todayProfit),'profit','Ventas menos costo de mercancía')}${metric('Saldo pendiente',money(d.pendingBalance),'wallet',d.pendingCount+' apartados abiertos')}${metric('Stock bajo',number(d.lowStockCount),'box','Productos en nivel mínimo')}</div>
   <div class="dashboard-grid">${section('Comportamiento de ventas',`<div class="chart-summary"><div><small>Últimos 7 días</small><strong>${money(d.weekSales)}</strong></div>${delta!==null?badge((Number(delta)>=0?'+':'')+delta+'% vs. anterior',Number(delta)>=0?'green':'gold'):''}</div>${chart(d.series)}<div class="chart-caption">Ventas diarias · MXN</div>`,jump('Ver ventas','ventas'))}
   ${section('Requiere tu atención',`<div class="alert-list">${[['wallet','Cobranza vencida',d.overdueCount+' apartados necesitan seguimiento','cobranza','gold'],['box','Existencia mínima',d.lowStockCount+' productos con stock bajo','inventario','gold'],['clock','Sin movimiento',d.slowMovingCount+' productos sin venta en 60 días','inventario','neutral']].map(([i,t,desc,p,c])=>`<button class="alert-row" data-page="${p}"><div class="alert-icon ${c}">${icon(i,20)}</div><div><strong>${t}</strong><small>${e(desc)}</small></div>${icon('chevron',18)}</button>`).join('')}</div>`)}</div>
@@ -188,7 +193,11 @@ app.addEventListener('click',async ev=>{
   const button=ev.target.closest('button[data-action],button[data-page]');if(!button)return;
   const action=button.dataset.action,v=button.dataset.value;
   if(button.dataset.page&&user){navigate(button.dataset.page);return;}
-  if(action==='mode-demo'||action==='mode-api'){settings={...settings,mode:action==='mode-demo'?'demo':'api',baseUrl:document.querySelector('#server-url')?.value||settings.baseUrl};loginError='';loginView();return;}
+  if(action==='production'||(localApi&&action==='local')){
+    settings={mode:'api',baseUrl:action==='production'?productionApi:localApi};
+    loginError='';loginView();return;
+  }
+  if(action==='mode-demo'||action==='mode-api'){settings={...settings,mode:action==='mode-demo'?'demo':'api',baseUrl:document.querySelector('#server-url')?.value||settings.baseUrl||productionApi};loginError='';loginView();return;}
   if(!user)return;
   if(action==='logout'){button.disabled=true;try{await client.logout();}catch{toast('Sesión local cerrada. No se pudo confirmar la revocación en el servidor.');}loginError='';resetSession();return;}
   if(action==='refresh')load();

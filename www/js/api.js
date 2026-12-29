@@ -1,5 +1,8 @@
 import * as demo from './demo.js';
 const KEY='colibri.settings.v1';
+export const productionApi='https://joyeria-colibri.com.mx/api/colibri';
+export const localApi=import.meta.env?.DEV && ['127.0.0.1','localhost'].includes(location.hostname)
+  ? 'http://127.0.0.1:8765/api/mobile' : '';
 export function readSettings(){
   try {const s=JSON.parse(localStorage.getItem(KEY)||'{}');return {mode:s.mode==='api'?'api':'demo',baseUrl:typeof s.baseUrl==='string'?s.baseUrl:''};}
   catch{return {mode:'demo',baseUrl:''};}
@@ -7,12 +10,13 @@ export function readSettings(){
 export function validateSettings(s){
   if(s.mode==='demo')return {mode:'demo',baseUrl:String(s.baseUrl||'')};
   const u=new URL(String(s.baseUrl||'').trim());
+  if(localApi && u.href===localApi)return {mode:'api',baseUrl:localApi};
   if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error('Usa una URL HTTPS sin credenciales, parámetros ni fragmentos.');
   return {mode:'api',baseUrl:u.href.replace(/\/+$/,'')};
 }
 export function saveSettings(s){const v=validateSettings(s);localStorage.setItem(KEY,JSON.stringify(v));return v;}
 export class Client {
-  constructor(settings, fetcher=globalThis.fetch){this.settings=settings;this.fetcher=fetcher;this.token=null;}
+  constructor(settings, fetcher=globalThis.fetch.bind(globalThis)){this.settings=settings;this.fetcher=fetcher;this.token=null;}
   async request(path,{method='GET',body,query,auth=true}={}){
     const url=new URL(this.settings.baseUrl+'/'+path.replace(/^\//,''));
     if(query)for(const [k,v] of Object.entries(query))url.searchParams.set(k,String(v));
@@ -40,7 +44,14 @@ export class Client {
     this.token=result.token;return result.user;
   }
   async logout(){try{if(this.settings.mode==='api'&&this.token)await this.request('logout',{method:'POST'});}finally{this.token=null;}}
-  async dashboard(){return this.settings.mode==='demo'?demo.dashboard():this.request('dashboard');}
+  async dashboard(){
+    if(this.settings.mode==='demo')return demo.dashboard();
+    try{return await this.request('dashboard');}
+    catch(error){
+      if(!(error.status>=500))throw error;
+      return {unavailable:true,servers:await this.request('servidores')};
+    }
+  }
   async sales(range){return this.settings.mode==='demo'?demo.salesBetween(range):this.request('ventas',{query:range});}
   async inventory(days){return this.settings.mode==='demo'?demo.inventory(days):this.request('inventario',{query:{days}});}
   async collections(){return this.settings.mode==='demo'?demo.collections():this.request('cobranza');}
