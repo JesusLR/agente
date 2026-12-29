@@ -24,7 +24,8 @@ export class Client {
     if(body!==undefined)headers['Content-Type']='application/json';
     if(auth){if(!this.token)throw Error('Inicia sesión primero.');headers.Authorization='Bearer '+this.token;}
     let response;
-    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
+    const timeout=15000;
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),timeout);
     try {
       response=await this.fetcher(url.href,{method,headers,body:body!==undefined?JSON.stringify(body):undefined,signal:controller.signal,redirect:'error',credentials:'omit'});
       if(!response.ok){
@@ -34,7 +35,7 @@ export class Client {
       }
       if(response.status===204)return null;
       try{return await response.json();}catch{throw Error('El servidor no devolvió JSON válido.');}
-    }catch(e){if(e.name==='AbortError')throw Error('La solicitud superó 15 segundos.');if(e instanceof TypeError)throw Error('No se pudo conectar con la API. Revisa la URL, HTTPS, CORS e internet.');throw e;}
+    }catch(e){if(e.name==='AbortError')throw Error('La solicitud superó '+timeout/1000+' segundos.');if(e instanceof TypeError)throw Error('No se pudo conectar con la API. Revisa la URL, HTTPS, CORS e internet.');throw e;}
     finally{clearTimeout(timer);}
   }
   async login(email,password){
@@ -53,6 +54,10 @@ export class Client {
     }
   }
   async sales(range){return this.settings.mode==='demo'?demo.salesBetween(range):this.request('ventas',{query:range});}
+  async analysis(source,days){
+    try{return await this.request('analisis',{query:{source,days}});}
+    catch(error){if(error.status===404)return null;throw error;}
+  }
   async inventory(days){return this.settings.mode==='demo'?demo.inventory(days):this.request('inventario',{query:{days}});}
   async collections(){return this.settings.mode==='demo'?demo.collections():this.request('cobranza');}
   async reminder(id){return this.settings.mode==='demo'?demo.reminder(id):this.request('cobranza/recordatorios',{method:'POST',body:{id}});}

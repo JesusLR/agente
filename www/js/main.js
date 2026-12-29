@@ -1,4 +1,5 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
+import {analysisPanel,answerLocal} from './analysis.js';
 import '../css/app.css';
 import {Client,readSettings,saveSettings,localApi,productionApi} from './api.js';
 import {money,number,escape as e,shortDate,dateRange,csvString,normalize} from './utils.js';
@@ -103,15 +104,22 @@ function collectionsView(items){
   (reminderData?`<div class="overlay"><section class="drawer reminder-drawer" role="dialog" aria-modal="true" aria-label="Recordatorio"><div class="drawer-head"><h2>Recordatorio de cobranza</h2><button class="icon-btn" data-action="close-reminder" aria-label="Cerrar">${icon('close')}</button></div><p class="muted">Revisa o edita el texto antes de copiarlo. No se enviará por WhatsApp automáticamente.</p><textarea rows="6" class="form-control" id="reminder-text">${e(reminderData.message)}</textarea><div class="d-flex justify-content-end gap-2 mt-3">${btn('Cerrar','close-reminder',null)}${btn('Copiar mensaje','copy-reminder','copy','btn-brand')}</div></section></div>`:'');
 }
 const suggestions=['¿Cuánto vendí hoy?','¿Cuáles son mis ganancias de esta semana?','¿Qué productos tienen stock bajo?','¿Qué productos no se venden?','¿Quién tiene abonos pendientes?','Compara las ventas de la semana'];
+let analysisSource='joyeria',analysisDays=30;
 function agentView(){
+ if(data?.facts)return head('Análisis','Revisa las cifras y pregunta sobre el periodo seleccionado.')+analysisPanel(data,analysisDays,chatHistory,chatBusy);
+ if(settings.mode==='api')return head('Agente','El servidor todavía no ofrece análisis avanzado.')+
+   '<div class="panel">Instala la actualización de Colibrí en el servidor para activar los indicadores avanzados.</div>'+legacyAgent();
+ return legacyAgent();
+}
+function legacyAgent(){
  return head('Tu agente','Consulta información de tu negocio con una instrucción.')+
- `<section class="panel agent-panel"><div class="agent-header"><div class="agent-icon">${icon('bot',28)}</div><div><h2>Colibrí Assistant</h2><small>${settings.mode==='demo'?'Demostración · respuestas por reglas, sin IA':'Agente conectado a tu API'}</small></div></div><div class="chat-log" id="chat-log" aria-live="polite"><div class="chat-message assistant"><div class="bubble">¡Hola! Puedo ayudarte a revisar ventas, ganancias, inventario, cobranza y reportes. ¿Qué necesitas consultar hoy?</div></div>${chatHistory.map(m=>`<div class="chat-message ${m.role==='user'?'user':'assistant'}"><div class="bubble">${e(m.text).replace(/\n/g,'<br>')}${m.action&&pageNames[m.action]?'<button class="text-btn mt-2" data-page="'+e(m.action)+'">Abrir '+e(pageNames[m.action])+' '+icon('chevron',16)+'</button>':''}</div></div>`).join('')}${chatBusy?'<div class="chat-message assistant"><div class="bubble">Consultando…</div></div>':''}</div><div class="suggestions">${suggestions.map(s=>`<button class="suggestion" data-action="suggestion" data-value="${e(s)}" ${chatBusy?'disabled':''}>${e(s)}</button>`).join('')}</div><form id="chat-form" class="chat-form"><input class="form-control" id="chat-input" placeholder="Escribe tu consulta…" maxlength="500" required ${chatBusy?'disabled':''}><button class="btn btn-brand" aria-label="Enviar consulta" type="submit" ${chatBusy?'disabled':''}>${icon('send',20)}</button></form></section>`;
+ `<section class="panel agent-panel"><div class="agent-header"><div class="agent-icon">${icon('bot',28)}</div><div><h2>Colibrí Assistant</h2><small>${settings.mode==='demo'?'Demostración · respuestas por reglas, sin IA':'Consultas básicas por reglas'}</small></div></div><div class="chat-log" id="chat-log" aria-live="polite"><div class="chat-message assistant"><div class="bubble">¡Hola! Puedo ayudarte a revisar ventas, ganancias, inventario, cobranza y reportes. ¿Qué necesitas consultar hoy?</div></div>${chatHistory.map(m=>`<div class="chat-message ${m.role==='user'?'user':'assistant'}"><div class="bubble">${e(m.text).replace(/\n/g,'<br>')}${m.action&&pageNames[m.action]?'<button class="text-btn mt-2" data-page="'+e(m.action)+'">Abrir '+e(pageNames[m.action])+' '+icon('chevron',16)+'</button>':''}</div></div>`).join('')}${chatBusy?'<div class="chat-message assistant"><div class="bubble">Consultando…</div></div>':''}</div><div class="suggestions">${suggestions.map(s=>`<button class="suggestion" data-action="suggestion" data-value="${e(s)}" ${chatBusy?'disabled':''}>${e(s)}</button>`).join('')}</div><form id="chat-form" class="chat-form"><input class="form-control" id="chat-input" placeholder="Escribe tu consulta…" maxlength="500" required ${chatBusy?'disabled':''}><button class="btn btn-brand" aria-label="Enviar consulta" type="submit" ${chatBusy?'disabled':''}>${icon('send',20)}</button></form></section>`;
 }
 function reportView(){
   return head('Reportes','Genera y comparte reportes de tu negocio en formato CSV.')+section('Configura tu reporte',`<form id="report-form" class="report-form"><label>Tipo de reporte<select class="form-select" id="report-type">${['ventas','ganancias','inventario','cobranza'].map(t=>`<option value="${t}" ${reportType===t?'selected':''}>${pageNames[t]}</option>`).join('')}</select></label><label>Desde<input class="form-control" type="date" name="from" value="${e(range.from)}" required ${['inventario','cobranza'].includes(reportType)?'disabled':''}></label><label>Hasta<input class="form-control" type="date" name="to" value="${e(range.to)}" required ${['inventario','cobranza'].includes(reportType)?'disabled':''}></label><button type="submit" class="btn btn-brand">${icon('report',18)} Generar</button></form><p class="muted small mb-0 mt-3">Los reportes de inventario y cobranza muestran el estado actual. Ventas y ganancias utilizan el rango seleccionado.</p>`)+
   (reportData?section(reportData.title,`<div class="report-meta">${number(reportData.rows.length)} registros · Vista previa (hasta 50 filas)</div>`+table(reportData.columns,reportData.rows.slice(0,50).map(r=>r.map(e))),btn('Exportar CSV','export','download','btn-brand')):'<div class="panel empty">'+icon('report',36)+'<p>Selecciona un tipo de reporte para comenzar.</p></div>');
 }
-function settingsView(){return head('Ajustes','Configura la conexión y la seguridad de la aplicación.')+section('Conexión actual',`<div class="setting-row"><div><strong>Modo de operación</strong><p class="muted mb-0">${settings.mode==='demo'?'Datos de demostración':e(settings.baseUrl)}</p></div>${badge(settings.mode==='demo'?'Demo':'API','green')}</div><div class="setting-row"><div><strong>Cambiar servidor o modo</strong><p class="muted mb-0">Cierra la sesión actual antes de cambiar la conexión.</p></div>${btn('Cambiar','logout','settings')}</div>`)+section('Seguridad y privacidad',`<p>El token de acceso permanece en memoria y no se almacena en el dispositivo. Las claves de IA y WhatsApp deben permanecer en Laravel.</p><p class="mb-0">La aplicación no registra ventas ni modifica existencias. Únicamente prepara mensajes de cobranza para revisión.</p>`)+section('Acerca de',`<div class="setting-row"><div>${brand()}<p class="muted mb-0 mt-2">Versión 0.1.0 · proyecto base</p></div></div>`);}
+function settingsView(){return head('Ajustes','Configura la conexión y la seguridad de la aplicación.')+section('Conexión actual',`<div class="setting-row"><div><strong>Modo de operación</strong><p class="muted mb-0">${settings.mode==='demo'?'Datos de demostración':e(settings.baseUrl)}</p></div>${badge(settings.mode==='demo'?'Demo':'API','green')}</div><div class="setting-row"><div><strong>Cambiar servidor o modo</strong><p class="muted mb-0">Cierra la sesión actual antes de cambiar la conexión.</p></div>${btn('Cambiar','logout','settings')}</div>`)+section('Seguridad y privacidad',`<p>El token de acceso permanece en memoria y no se almacena en el dispositivo. Los indicadores se calculan en el servidor del negocio.</p><p class="mb-0">La aplicación no registra ventas ni modifica existencias. Únicamente prepara mensajes de cobranza para revisión.</p>`)+section('Acerca de',`<div class="setting-row"><div>${brand()}<p class="muted mb-0 mt-2">Versión 0.1.0 · proyecto base</p></div></div>`);}
 function renderContent(){
   const main=document.querySelector('#main');if(!main)return;
   if(error){main.innerHTML=head(pageNames[page],'')+`<div class="panel"><div class="alert alert-danger" role="alert">${e(error)}</div>${btn('Reintentar','refresh','refresh','btn-brand')}</div>`;return;}
@@ -133,9 +141,13 @@ function renderContent(){
   }catch(err){main.innerHTML=head(pageNames[page],'')+'<div class="alert alert-danger">La respuesta del servidor no coincide con el contrato de datos.</div>'+btn('Reintentar','refresh','refresh');console.error(err);}
 }
 async function load(){
-  const id=++requestId;loading=['dashboard','ventas','ganancias','inventario','cobranza'].includes(page);error='';renderContent();
+  const id=++requestId;loading=['dashboard','ventas','ganancias','inventario','cobranza','agente'].includes(page);error='';renderContent();
   try{
     let result=null;
+    if(page==='agente'&&settings.mode==='api'){
+      chatHistory=[];
+      result=await client.analysis(analysisSource,analysisDays);
+    }
     if(page==='dashboard')result=await client.dashboard();
     if(page==='ventas'||page==='ganancias')result=await client.sales(range);
     if(page==='inventario')result=await client.inventory(inventoryDays);
@@ -144,16 +156,22 @@ async function load(){
   }catch(err){if(id!==requestId)return;if(handleExpired(err))return;error=err.message;}
   finally{if(id===requestId&&user){loading=false;renderContent();}}
 }
-function navigate(p){if(!pageNames[p])return;page=p;drawer=false;reminderData=null;error='';loading=['dashboard','ventas','ganancias','inventario','cobranza'].includes(page);shell();load();window.scrollTo(0,0);}
-function resetSession(){requestId++;user=null;client.token=null;chatHistory=[];chatBusy=false;reportData=null;reminderData=null;drawer=false;data=null;loading=false;error='';page='dashboard';loginView();}
+function navigate(p){if(!pageNames[p])return;page=p;drawer=false;reminderData=null;error='';loading=['dashboard','ventas','ganancias','inventario','cobranza','agente'].includes(page);shell();load();window.scrollTo(0,0);}
+function resetSession(){analysisSource='joyeria';analysisDays=30;requestId++;user=null;client.token=null;chatHistory=[];chatBusy=false;reportData=null;reminderData=null;drawer=false;data=null;loading=false;error='';page='dashboard';loginView();}
 function handleExpired(err){if(err.status===401&&user){loginError='Tu sesión ha vencido. Ingresa nuevamente.';resetSession();return true;}return false;}
 function validRange(from,to){if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||(+new Date(to)-+new Date(from))/86400000>365){toast('Selecciona un rango válido de máximo 366 días.');return false;}return true;}
 async function ask(message){
   message=message.trim();if(!message||chatBusy)return;
   const session=client, currentUser=user, history=chatHistory.slice(-12).map(m=>({role:m.role,content:m.text}));
   chatHistory.push({role:'user',text:message});chatBusy=true;renderContent();
-  try{const r=await client.chat(message,history);if(user!==currentUser||client!==session)return;if(typeof r?.reply!=='string')throw Error('Respuesta de agente incompatible.');chatHistory.push({role:'assistant',text:r.reply,action:r.action});}
-  catch(err){if(user!==currentUser||client!==session)return;if(handleExpired(err))return;chatHistory.push({role:'assistant',text:'No pude completar la consulta: '+err.message});}
+  const request=requestId;
+  try{
+    const r=data?.facts?answerLocal(data,message):await client.chat(message,history);
+    if(user!==currentUser||client!==session||request!==requestId)return;
+    if(typeof r?.reply!=='string')throw Error('Respuesta de agente incompatible.');
+    chatHistory.push({role:'assistant',text:r.reply,action:r.action});
+  }
+  catch(err){if(user!==currentUser||client!==session||request!==requestId)return;if(handleExpired(err))return;chatHistory.push({role:'assistant',text:'No pude completar la consulta: '+err.message});}
   finally{if(user===currentUser&&client===session){chatBusy=false;if(page==='agente')renderContent();}}
 }
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Mensaje copiado.');}catch{const area=document.querySelector('#reminder-text');area?.focus();area?.select();toast('Selecciona y copia el mensaje manualmente.');}}
@@ -193,6 +211,11 @@ app.addEventListener('click',async ev=>{
   const button=ev.target.closest('button[data-action],button[data-page]');if(!button)return;
   const action=button.dataset.action,v=button.dataset.value;
   if(button.dataset.page&&user){navigate(button.dataset.page);return;}
+  if(action==='analysis'&&user&&!chatBusy){
+    if(['joyeria','servidores'].includes(v))analysisSource=v;
+    if([1,7,30,90].includes(Number(v)))analysisDays=Number(v);
+    await load();return;
+  }
   if(action==='production'||(localApi&&action==='local')){
     settings={mode:'api',baseUrl:action==='production'?productionApi:localApi};
     loginError='';loginView();return;
